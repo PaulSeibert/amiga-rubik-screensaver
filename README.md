@@ -1,0 +1,21 @@
+# Rubik for the Amiga
+
+A Rubik's Cube that scrambles itself forever, one slice at a time, while the whole cube spins and
+wanders. A C port of `rubik.py` for Kickstart 1.3 and later. (c) 2026 Desert Palms Software, freeware.
+
+## Run it (WinUAE on this PC)
+Double-click **`J:\amiga\Rubik (KS1.3).cmd`** (A500) or **`J:\amiga\Rubik (KS3.1).cmd`**. The
+emulator boots `rubik.adf`, which starts the cube straight away in a window on Workbench.
+
+Keys: **F** window / full screen, **Space** pause, **Esc** or **Q** quit (close gadget works too;
+in full screen a mouse click quits). The title bar shows the frame rate.
+
+## Rebuild
+In WSL: `cd ~/amiga-sw/rubik && ./build.sh` (needs Docker `amigadev/crosstools:m68k-amigaos`).
+It writes `build/rubik`, `rubik.info`, `rubik.adf` (clean), `rubik-test.adf` (self-test and benchmark)
+and `rubik-full.adf`, and copies them to `J:\amiga\share` (the emulator's `Work:`).
+
+## Command line
+`rubik` window · `rubik FULL` full screen · `rubik REPORT` self-test dump · `rubik BENCH` renderer timing
+
+See `docs/SPEC.md` and `docs/DEVELOPMENT.md`. No Kickstart ROMs or Commodore files are included.
