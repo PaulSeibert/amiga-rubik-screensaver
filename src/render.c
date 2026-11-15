@@ -106,9 +106,7 @@ static void derive(Mx *x, int full)
         for (v = 0; v < 4; v++)
             for (j = 0; j < 3; j++) {
                 x->os[f][v][j] = sg(s, cp[k][j]) + sg(SA[v], cs[a][j]) + sg(SB[v], cs[b][j]);
-                if (full) {
-                    x->ob[f][v][j] = sg(s, cb[k][j]) + sg(SA[v], cb[a][j]) + sg(SB[v], cb[b][j]);
-                } else {
+                if (!full) {
                     x->oz[f][v][j] = sg(s, cB[k][j]) + sg(SA[v], cH[a][j]) + sg(SB[v], cH[b][j]);
                 }
             }
@@ -355,36 +353,56 @@ void render_frame(RCfg *cf, const Cube *cu, int rx, int ry, int rz,
     mmul(mxb.m, mxa.m, rxm);
     derive(&mxb, 1);
 
-    for (i = 0; i < NCUBIES; i++) {
-        const Cubie *cb = &cu->c[i];
-        const Mx *x = &mxa;
-        short C[3];
-        int moving = 0;
-
-        /* Fixed cubies are drawn as bare stickers on the (near-black) background: only the
-         * turning slice needs real black bodies to hide what is behind it. */
-        if (cb->pos[tw_axis] == tw_layer) {
-            x = &mxb; moving = 1;
+    /* The turning slice is one black slab (3 x 3 x 1 cubies): a single black quad per visible
+     * slab face instead of a body face per cubie. Its stickers share their slab face's depth key
+     * and are queued right after it, so the stable sort draws them on top of it. Fixed cubies are
+     * bare stickers on the near-black background. */
+    {
+        short cw[3][3], S[3];
+        short slabkey[6];
+        int j, v;
+        for (j = 0; j < 3; j++) {
+            int hh = (j == tw_axis) ? HB : BIGH;
+            for (i = 0; i < 3; i++)
+                cw[j][i] = (short)(((long)mxb.m[i][j] * hh) >> 14);
         }
-        centre(x, cb, wx, wy, wz, C);
-
+        for (i = 0; i < 3; i++)
+            S[i] = (short)((i == 0 ? wx : i == 1 ? wy : wz) +
+                           (tw_layer > 0 ? mxb.mc[i][tw_axis] : tw_layer < 0 ? -mxb.mc[i][tw_axis] : 0));
         for (f = 0; f < 6; f++) {
-            int hasst = cb->st[f] >= 0, q, v;
-            if (!x->vis[f])
+            int k = f >> 1, s = (f & 1) ? -1 : 1, a = (k + 1) % 3, b = (k + 2) % 3;
+            slabkey[f] = 0;
+            if (!mxb.vis[f])
                 continue;
-            if (!hasst && !moving)
-                continue;
-            for (q = 0; q < 2 && nf < MAXFACES; q++) {     /* q=0: black body face, q=1: sticker */
-                const short (*o)[3] = q == 0 ? x->ob[f] : x->os[f];
-                if (q == 1 && !hasst)
-                    break;
-                if (q == 0 && !moving)
+            for (v = 0; v < 4; v++) {
+                short p[3];
+                for (j = 0; j < 3; j++)
+                    p[j] = sg(s, cw[k][j]) + sg(SA[v], cw[a][j]) + sg(SB[v], cw[b][j]) + S[j];
+                project(cf, p[0], p[1], p[2], &fx[nf][v], &fy[nf][v]);
+            }
+            slabkey[f] = (short)(S[2] + sg(s, cw[k][2]));
+            fkey[nf] = slabkey[f];
+            ftgt[nf] = 12;
+            nf++;
+        }
+        for (i = 0; i < NCUBIES; i++) {
+            const Cubie *cb = &cu->c[i];
+            const Mx *x = &mxa;
+            short C[3];
+            int moving = 0;
+
+            if (cb->pos[tw_axis] == tw_layer) {
+                x = &mxb; moving = 1;
+            }
+            centre(x, cb, wx, wy, wz, C);
+            for (f = 0; f < 6 && nf < MAXFACES; f++) {
+                if (cb->st[f] < 0 || !x->vis[f])
                     continue;
                 for (v = 0; v < 4; v++)
-                    project(cf, (short)(C[0] + o[v][0]), (short)(C[1] + o[v][1]),
-                            (short)(C[2] + o[v][2]), &fx[nf][v], &fy[nf][v]);
-                fkey[nf] = (short)(C[2] + (q == 0 ? x->zb[f] : x->zs[f]));
-                ftgt[nf] = q == 0 ? 12 : (UBYTE)(cb->st[f] + (x->bright[f] ? 0 : 6));
+                    project(cf, (short)(C[0] + x->os[f][v][0]), (short)(C[1] + x->os[f][v][1]),
+                            (short)(C[2] + x->os[f][v][2]), &fx[nf][v], &fy[nf][v]);
+                fkey[nf] = moving ? slabkey[f] : (short)(C[2] + x->zs[f]);
+                ftgt[nf] = (UBYTE)(cb->st[f] + (x->bright[f] ? 0 : 6));
                 nf++;
             }
         }

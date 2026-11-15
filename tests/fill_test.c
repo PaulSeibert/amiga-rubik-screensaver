@@ -24,8 +24,8 @@ static int fill_quad_asm(const short *x, const short *y, const UWORD *pw)
 }
 #endif
 
-#define SUM_2PLANES 0xE27F1476UL       /* rubik BENCH, C renderer, 272x136x2 */
-#define SUM_4PLANES 0xED0157EDUL       /* rubik BENCH, C renderer, 256x160x4 */
+#define SUM_2PLANES 0x562F1CAFUL       /* rubik BENCH, C renderer, 272x136x2 */
+#define SUM_4PLANES 0x9FE14195UL       /* rubik BENCH, C renderer, 256x160x4 */
 
 static ULONG rs = 1;
 static ULONG rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }

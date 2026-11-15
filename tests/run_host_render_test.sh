@@ -10,5 +10,5 @@ gcc -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Itests/hoststu
   -o build/host_render tests/host_render.c src/model.c build/sintab.c
 out=$(build/host_render)
 echo "$out"
-want=$'checksum 272x136x2: E27F1476\nchecksum 256x160x4: ED0157ED'
+want=$'checksum 272x136x2: 562F1CAF\nchecksum 256x160x4: 9FE14195'
 [ "$out" = "$want" ] && echo "host render test PASS" || { echo "host render test FAIL"; exit 1; }
