@@ -13,12 +13,12 @@ python3 tools/mksin.py build/sintab.c
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
   "${AGK_TOOLCHAIN_IMAGE:-amigadev/crosstools:m68k-amigaos}" sh -euc '
   vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/fill.o src/fill.s      # the polygon filler
-  vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/blitfill.o src/blitfill.s   # BENCH only
+  vasmm68k_mot -quiet -Fhunk -m68000 -x -o build/blitfill.o src/blitfill.s   # the full-screen blitter filler
   m68k-amigaos-gcc -mcrt=nix13 -m68000 -O2 -Wall -Wextra -Wno-unused-parameter -s -Isrc \
     -o build/rubik src/main.c src/model.c src/render.c build/sintab.c build/fill.o build/blitfill.o
   # AmigaDOS 1.3: redirection must come right after the command name
   printf "rubik\n" > build/startup-sequence
-  printf "rubik >Work:rubik-report.txt REPORT\nrubik >Work:rubik-bench.txt BENCH\nrubik >Work:rubik-flicker.txt FLICKER\nrubik\n" > build/startup-test
+  printf "rubik >Work:rubik-report.txt REPORT\nrubik >Work:rubik-bench.txt BENCH\nrubik >Work:rubik-flicker.txt FLICKER\nrubik >Work:rubik-flicker-cpu.txt FLICKER NOBLIT\nrubik\n" > build/startup-test
   printf "rubik FULL\n" > build/startup-full
   rm -f build/rubik.adf build/rubik-test.adf build/rubik-full.adf
   for v in rubik rubik-test rubik-full; do

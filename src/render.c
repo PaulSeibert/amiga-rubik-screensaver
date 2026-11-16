@@ -3,6 +3,11 @@
 #include <exec/types.h>
 #include <graphics/gfx.h>
 #include <proto/graphics.h>
+#if defined(__m68k__) && !defined(FILL_C)
+#include <exec/memory.h>
+#include <exec/execbase.h>
+#include <proto/exec.h>
+#endif
 #include "render.h"
 
 extern struct GfxBase *GfxBase;
@@ -128,6 +133,14 @@ int blit_quad(const short *x __asm("a0"), const short *y __asm("a1"), const UWOR
 static int fill_asm_ok;
 BlitCfg *render_blit;
 int blit_minrows = 9999;
+int render_blit_on = 1;
+#ifdef FILL_ASM
+static BlitCfg live_bc;              /* the live blitter filler (render_blitter_init) */
+static int live_ready;
+static UBYTE *lv_scr, *lv_pat;       /* chip: scratch plane + dummy row, checker pattern plane */
+static UWORD *lv_rows;
+static long lv_size;
+#endif
 
 void render_prepare(RCfg *cf)
 {
@@ -163,6 +176,9 @@ void render_target(RCfg *cf)
 #ifdef FILL_ASM
     if (fill_asm_ok)
         fill_planes(pl);
+    if (live_ready)
+        for (p = 0; p < 4; p++)
+            live_bc.planes[p] = pl[p];
 #endif
 }
 
@@ -246,33 +262,96 @@ static void fill_quad_c(RCfg *cf, const short *x, const short *y, int t)
 }
 
 #ifdef FILL_ASM
-/* Bench only: render_dbg 8 sends every quad to the blitter filler, 16 only the black body
- * quads and quads at least blit_minrows tall, 32 only the others (stickers: the CPU keeps the
- * big quads, where the blitter's four passes per plane lose). The blitter works behind the
- * CPU's back, so before the CPU fills anything itself it waits for the blits queued so far
- * (painter order). */
+/* The blitter filler (src/blitfill.s). Live (render_blitter_init): every quad it accepts goes
+ * to the blitter, the rest (clipped, one row, touching row 0) to the CPU filler. Bench only:
+ * render_dbg 8 sends every quad to the blitter filler, 16 only the black body quads and quads
+ * at least blit_minrows tall, 32 only the others. The blitter works behind the CPU's back, so
+ * before the CPU fills anything itself it waits for the blits queued so far (painter order). */
 extern int render_dbg;
 static int blit_pending, blit_owned;
 static void blit_sync(void)
 {
     if (blit_pending) { WaitBlit(); blit_pending = 0; }
 }
+static BlitCfg *blit_cfg(void)               /* which blitter set-up draws this frame, if any */
+{
+    if (render_blit && (render_dbg & 56))
+        return render_blit;
+    return (live_ready && render_blit_on) ? &live_bc : NULL;
+}
 static int blit_try(RCfg *cf, const short *x, const short *y, int t)
 {
-    if (!render_blit || !(render_dbg & 56) || !blit_owned)
+    BlitCfg *bc = blit_cfg();
+    if (!bc || !blit_owned)
         return 0;
-    if (render_dbg & 48) {
+    if (bc == render_blit && (render_dbg & 48)) {
         int i, y0 = y[0], y1 = y[0], big;
         for (i = 1; i < 4; i++) { if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]; }
         big = t == 12 || y1 - y0 + 1 >= blit_minrows;
         if ((render_dbg & 16) ? !big : big)    /* 16: big ones by blitter; 32: small ones */
             return 0;
     }
-    if (blit_quad(x, y, cf->pw[t][0], render_blit))
+    if (blit_quad(x, y, cf->pw[t][0], bc))
         return 0;                            /* clipped or one row: the CPU does it */
     blit_pending = 1;
     return 1;
 }
+
+void render_blitter_exit(void)
+{
+    live_ready = 0;
+    if (lv_scr) { FreeMem(lv_scr, lv_size); lv_scr = NULL; }
+    if (lv_pat) { FreeMem(lv_pat, lv_size); lv_pat = NULL; }
+    if (lv_rows) { FreeMem(lv_rows, (long)sizeof(UWORD) * (lv_size / live_bc.bpr)); lv_rows = NULL; }
+}
+
+/* The blitter wins on 4 planes (30 % fewer ticks per frame on a stock A500) and loses on 2
+ * (5 %), and a 68020+ runs the CPU filler faster than the blitter can be fed. */
+int render_blitter_init(RCfg *cf)
+{
+    long bpr = cf->bm->BytesPerRow, rows = (long)cf->h + 1, y, n;
+    int p;
+    render_blitter_exit();
+    if (!fill_asm_ok || depthc != 4 || cf->h > MAXH)
+        return 0;
+    if (SysBase->AttnFlags & AFF_68020)
+        return 0;
+    if ((bpr & 1) || rows * bpr > 65535L)       /* word aligned, 16-bit row offsets */
+        return 0;
+    for (p = 0; p < 4; p++)
+        if ((ULONG)pl[p] & 1)
+            return 0;
+    live_bc.bpr = bpr;
+    lv_size = rows * bpr;
+    lv_scr = (UBYTE *)AllocMem(lv_size, MEMF_CHIP | MEMF_CLEAR);
+    lv_pat = (UBYTE *)AllocMem(lv_size, MEMF_CHIP);
+    lv_rows = (UWORD *)AllocMem(rows * (long)sizeof(UWORD), MEMF_PUBLIC);
+    if (!lv_scr || !lv_pat || !lv_rows) {
+        render_blitter_exit();
+        return 0;
+    }
+    for (y = 0; y < rows; y++) {
+        UWORD *q = (UWORD *)(lv_pat + y * bpr);
+        for (n = 0; n < bpr / 2; n++)
+            q[n] = (y & 1) ? 0x5555 : 0xAAAA;
+        lv_rows[y] = (UWORD)(y * bpr);
+    }
+    for (p = 0; p < 4; p++)
+        live_bc.planes[p] = pl[p];
+    live_bc.scratch = lv_scr;
+    live_bc.pattern = lv_pat;
+    live_bc.dummy = lv_scr + (long)cf->h * bpr;       /* the extra row after the plane */
+    live_bc.custom = (UBYTE *)0xDFF000;
+    live_bc.rowtab = lv_rows;
+    live_bc.w = cf->w; live_bc.h = cf->h; live_bc.depth = 4;
+    live_bc.flags = 0; live_bc.waits = 0;
+    live_ready = 1;
+    render_blit_on = 1;
+    return 1;
+}
+#else
+int render_blitter_init(RCfg *cf) { return 0; }
+void render_blitter_exit(void) { }
 #endif
 
 static void fill_quad(RCfg *cf, const short *x, const short *y, int t)
@@ -314,7 +393,7 @@ static void clear_wait(void)
     if (!(render_dbg & 2))
         WaitBlit();
 #ifdef FILL_ASM
-    if (render_blit && (render_dbg & 56) && !blit_owned) {   /* bench: own blits from here on */
+    if (blit_cfg() && !blit_owned) {   /* own the blitter from the first fill to frame_end() */
         OwnBlitter();
         WaitBlit();
         blit_owned = 1;

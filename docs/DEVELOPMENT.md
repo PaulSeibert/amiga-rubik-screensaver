@@ -3,7 +3,7 @@
 ## Layout
 - `src/model.c` cube model (pure C; identical to rubik.py's `Cubie`/`rot90`), `src/render.c` fixed-point 3D +
   painter's algorithm, `src/fill.s` 68000 polygon filler, `src/main.c` Intuition window/screen, loop,
-  REPORT/BENCH/FLICKER, `src/blitfill.s` blitter polygon filler (BENCH only, not used by the live loop).
+  REPORT/BENCH/FLICKER, `src/blitfill.s` blitter polygon filler (full screen, 4 planes, 68000/68010).
 - `build.sh` builds `rubik`, `rubik.adf` (just runs the cube), `rubik-test.adf` (REPORT + BENCH then the cube),
   `rubik-full.adf` (starts full screen) and copies them to `J:\amiga\share`.
 - Presets: `J:\amiga\presets\rubik-{,test-,full-}ks13|ks31.uae`; launchers `J:\amiga\Rubik (KS1.3|KS3.1).cmd`.
@@ -56,7 +56,26 @@ Full screen live (FLICKER, 150 frames incl. simulation and swaps, WinUAE A500 no
 | KS1.3 | 5.8 fps, copy overran the beam in 104/150 | 6.3 fps (RethinkDisplay), 0 torn |
 | KS3.1 | 5.9 fps, overran in 119/150 | 6.3 fps (ScrollVPort), 0 straddling swaps |
 
-## Blitter polygon fill (BENCH only, src/blitfill.s)
+## Blitter polygon fill (src/blitfill.s, live in full screen)
+Live since the blitter integration: `render_blitter_init()` (called by `open_display` for full screen,
+`rubik FULL NOBLIT` / `FLICKER NOBLIT` skip it) allocates a chip scratch plane and checker plane at the
+screen's 40-byte row pitch and the row table. It declines (CPU filler) unless the bitmap has 4 planes, the
+CPU is not a 68020+ (`AttnFlags`), the planes are word aligned and fill.s is usable. `render_frame`
+owns the blitter from the first fill to the end of the frame (OwnBlitter/DisownBlitter; the 3D math, the
+swap and the WaitTOF run without it), every quad `blit_quad` accepts goes to the blitter, the others
+(a vertex outside the buffer, one row, touching row 0) to fill.s after a WaitBlit (painter order).
+`render_target` points the blitter at the new back buffer. The vertices on a quad's top row are moved up
+one row for the edge lines so a quad keeps its top row (an edge owns rows (top, bottom]).
+Measured (WinUAE A500, ticks/20 frames rest/twist, 256x160x4): KS1.3 CPU 135/143 -> blitter 94/103;
+KS3.1 128/137 -> 75/83. Live FLICKER (150 frames): KS1.3 6.3 -> 8.8 fps (RethinkDisplay), KS3.1 6.3 -> 9.2
+fps (ScrollVPort, 0/150 straddling). The blitter frames equal the CPU frames except on quad edges
+(612/396 of 40960 pixels differ, none away from an edge; `rubik BENCH` prints `check ... PASS` and
+`live path ... PASS`); blitter frame checksum 5FD7B33F on both Kickstarts (CPU 9FE14195 unchanged).
+The blitter is owned for most of each frame (~60 ms): other blitter users (trackdisk MFM decode on 1.3)
+wait until the frame ends. Verified only in WinUAE (non-cycle-exact): the dummy-word first dot needs a
+real A500 run. `tests/run_fill_test.sh` links blitfill.o (never run under vamos, which has no blitter).
+
+### Prototype measurements (before the integration)
 Classic method per quad: the edges as blitter lines (XOR, one dot per row, first dot to a dummy word)
 into a scratch plane, area fill (descending, inclusive) of the bounding box, a masked copy into each
 plane (`A|C`, `~A&C`, or `AB|~AC` with B = a checkerboard plane for the dithered pens), clear the box.
@@ -93,4 +112,6 @@ the PC), `tests/run_fill_test.sh` (asm vs C filler, 300k random quads, vamos, ~1
   numbers above.
 - Paul's cube is faster at rest than twisting; cutting twist cost further would need fewer or smaller polygons.
 - Double buffering waits ~1 frame per swap for the vertical blank; a third bitmap would remove that wait.
-- The blitter filler would make full screen ~30% faster (see above) but is not wired in.
+- Window mode still uses the CPU filler (2 planes: blitter only ~5% faster). A 4-plane Workbench window
+  is not routed to the blitter either (unmeasured; render_blitter_init would accept it).
+- Blitter queue variant (QBlit / blitter interrupt, CPU and blitter on different quads) is not done.

@@ -41,6 +41,12 @@ typedef struct {
 extern BlitCfg *render_blit;     /* bench: render_dbg 8 = all quads by the blitter, 16 = hybrid */
 extern int blit_minrows;         /* hybrid: the blitter takes body quads and quads this tall */
 
+/* Live blitter filler (full screen, 4 planes, 68000/68010 only; src/blitfill.s): call after
+ * render_prepare(). Returns 1 when on. The bitmap's planes must be word aligned. */
+int render_blitter_init(RCfg *cf);
+void render_blitter_exit(void);
+extern int render_blit_on;       /* 0 = CPU filler even when initialised (tests, NOBLIT) */
+
 extern const short sintab[1024];
 
 /* Angles are in 1/1024 of a circle. wx/wy/wz: 8.8 fixed-point offset of the cube.

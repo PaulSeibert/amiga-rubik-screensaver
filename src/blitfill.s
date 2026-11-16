@@ -1,5 +1,5 @@
-; blitfill.s - BENCH ONLY: the classic blitter polygon fill, to measure against fill.s.
-; Not used by the live loop (render.c calls it only when `rubik BENCH` sets render_dbg 8/16).
+; blitfill.s - the classic blitter polygon fill: the full-screen (4 plane) renderer's filler
+; on a 68000 (render.c: render_blitter_init), and the `rubik BENCH` comparison with fill.s.
 ;
 ; Per quad (all four vertices inside the buffer, at least two rows tall; otherwise it returns 1
 ; and the CPU filler does it):
@@ -62,6 +62,7 @@ W_Y0    equ     80
 W_Y1    equ     82
 W_SIZE  equ     84              ; BLTSIZE of the box
 W_MOD   equ     86              ; modulo of the box
+W_YS    equ     88              ; the four y values, the top vertices one row higher
 
         section .text,code
         xdef    _blit_quad
@@ -73,6 +74,13 @@ WAITB   macro                           ; wait until the blitter is idle, counti
         addq.l  #1,CF_WAITS(a4)
         bra.s   .w\@
 .d\@:
+        endm
+
+UPTOP   macro                           ; \1 = a y; d4 = ymin: (a1)+ = y, or y - 1 on the top row
+        cmp.w   d4,\1
+        bne.s   .u\@
+        subq.w  #1,\1
+.u\@:   move.w  \1,(a1)+
         endm
 
 ; one edge from vertex \1 to vertex \2 (byte offsets into x[] / y[]) -> a line record at (a3)+
@@ -209,8 +217,19 @@ _blit_quad:
         move.w  d3,d5
 .b6:    cmp.w   d4,d5
         beq     .no                     ; one row: the CPU filler's job
+        tst.w   d4
+        beq     .no                     ; touches row 0: no row above for the extra top row (CPU)
         move.w  d4,W_Y0(a6)
         move.w  d5,W_Y1(a6)
+        ; An edge owns the rows (ytop, ybottom], so a quad would lose its top row, which the CPU
+        ; filler draws. The vertices on the top row move up one row for the edges: they then own
+        ; rows ymin..ymax (each edge's first dot, on row ymin-1, goes to the dummy word).
+        lea     W_YS(a6),a1
+        UPTOP   d0
+        UPTOP   d1
+        UPTOP   d2
+        UPTOP   d3
+        lea     W_YS(a6),a1
 
         ; the edges
         move.l  CF_ROWT(a4),a2

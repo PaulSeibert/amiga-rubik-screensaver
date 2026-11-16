@@ -401,6 +401,48 @@ static long bb_diff(void)                  /* pixels where bm differs from bb_re
     return n;
 }
 
+/* Pixels where bm differs from bb_ref (the CPU frame) that are NOT on an edge of the CPU frame
+ * (no pixel of another colour within 2 px sideways / 1 row): the blitter may only differ from
+ * the CPU filler on quad edges, interiors and checker phase must be identical. */
+static int bb_cpupix(int x, int y)
+{
+    int p, v = 0;
+    long o = (long)y * bm.BytesPerRow + (x >> 3);
+    for (p = 0; p < bb_d; p++)
+        if (bb_ref[p * bb_plane + o] & (0x80 >> (x & 7))) v |= 1 << p;
+    return v;
+}
+
+static long bb_interior(void)
+{
+    long n = 0, wi, wpr = bm.BytesPerRow / 2;
+    int y, b, p, dx, dy;
+    for (y = 0; y < bb_h; y++)
+        for (wi = 0; wi < wpr; wi++) {
+            UWORD d = 0;
+            long o = (long)y * bm.BytesPerRow;
+            for (p = 0; p < bb_d; p++)
+                d |= (UWORD)(((UWORD *)(bm.Planes[p] + o))[wi] ^ ((UWORD *)(bb_ref + p * bb_plane + o))[wi]);
+            for (b = 0; d && b < 16; b++) {
+                int x, v, edge = 0;
+                if (!(d & (0x8000 >> b))) continue;
+                x = (int)wi * 16 + b;
+                v = bb_cpupix(x, y);
+                for (dy = -1; dy <= 1 && !edge; dy++)
+                    for (dx = -2; dx <= 2; dx++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= bb_w || ny >= bb_h) continue;
+                        if (bb_cpupix(nx, ny) != v) { edge = 1; break; }
+                    }
+                if (!edge) n++;
+            }
+        }
+    return n;
+}
+
+static ULONG bb_sum_blit;                  /* checksum of the all-blitter frames (mode 8) */
+static long bb_dif[2], bb_int[2];          /* all-blitter frame vs CPU frame, rest / twist */
+
 static void bb_write(const char *tag, const char *mode, int f)   /* raw planes to Work: */
 {
     char name[64]; int k, p; BPTR fh;
@@ -447,7 +489,9 @@ static void bb_frames(const char *tag)
                 for (p = 0; p < bb_d; p++) CopyMem(bm.Planes[p], bb_ref + p * bb_plane, bb_plane);
                 if (m == 1) bb_write(tag, "cpu", f);
                 render_dbg = dbg[m]; bb_one(f);
-                k = api(line, k, (int)bb_diff()); line[k++] = f ? ' ' : '/';
+                bb_dif[f] = bb_diff();
+                bb_int[f] = m == 1 ? bb_interior() : 0;
+                k = api(line, k, (int)bb_dif[f]); line[k++] = f ? ' ' : '/';
                 if (m == 1 || m == 4) bb_write(tag, nm[m], f);
             }
         }
@@ -457,12 +501,64 @@ static void bb_frames(const char *tag)
         k = ap(line, 0, "blit "); k = ap(line, k, tag); line[k++] = ' ';
         k = ap(line, k, nm[m]); k = ap(line, k, " checksum: ");
         line[k] = 0;
-        put_hex(line, sum_frames(&cfg));
+        {
+            ULONG s = sum_frames(&cfg);
+            put_hex(line, s);
+            if (m == 1) bb_sum_blit = s;
+        }
         sum_dbg = 0;
         render_dbg = 0;
+        if (m == 1 && bb_d == 4) {            /* the on-Amiga check: edges only, and not many */
+            /* Bresenham vs the CPU's DDA differ by a pixel along slanted edges (~1.5 % of the
+             * frame); 2 % is the sanity bound, "not on an edge" is the real test */
+            long lim = bb_plane * 16 / 100;
+            int ok = bb_int[0] == 0 && bb_int[1] == 0 && bb_dif[0] <= lim && bb_dif[1] <= lim;
+            k = ap(line, 0, "blit "); k = ap(line, k, tag);
+            k = ap(line, k, " check, all-blitter frame vs CPU frame: diff pixels rest/twist ");
+            k = api(line, k, (int)bb_dif[0]); line[k++] = '/'; k = api(line, k, (int)bb_dif[1]);
+            k = ap(line, k, " (limit "); k = api(line, k, (int)lim);
+            k = ap(line, k, "), not on an edge ");
+            k = api(line, k, (int)bb_int[0]); line[k++] = '/'; k = api(line, k, (int)bb_int[1]);
+            k = ap(line, k, ok ? ": PASS" : ": FAIL");
+            outl(line, k);
+        }
     }
     render_blit = NULL;
     blit_minrows = 9999;
+}
+
+/* The live path (render_blitter_init: what `rubik FULL` runs) against the CPU filler: on, at
+ * least 15 % fewer ticks, and frames identical to the all-blitter bench mode. */
+static void bb_live(const char *tag)
+{
+    extern int render_dbg;
+    char line[200];
+    ULONG t[2][2], s = 0;
+    int m, pass, i, k, on = 0, ok;
+    render_dbg = 0;
+    for (m = 0; m < 2; m++) {                 /* 0 = CPU filler, 1 = live path */
+        if (m) on = render_blitter_init(&cfg);
+        for (pass = 0; pass < 2; pass++) {
+            ULONG t0 = now_ticks();
+            for (i = 0; i < 20; i++)
+                render_frame(&cfg, &cube, 100 + i * 7, 300 + i * 5, 50, 20, -10, 0,
+                             pass ? 1 : -1, 2, 1, 100);
+            t[m][pass] = now_ticks() - t0;
+        }
+    }
+    if (on) s = sum_frames(&cfg);
+    render_blitter_exit();
+    ok = on && t[1][0] * 100 <= t[0][0] * 85 && t[1][1] * 100 <= t[0][1] * 85 && s == bb_sum_blit;
+    k = ap(line, 0, "blit "); k = ap(line, k, tag);
+    k = ap(line, k, " live path: on="); k = api(line, k, on);
+    k = ap(line, k, " static/moving ticks/20 frames ");
+    k = api(line, k, (int)t[1][0]); line[k++] = '/'; k = api(line, k, (int)t[1][1]);
+    k = ap(line, k, " (CPU filler "); k = api(line, k, (int)t[0][0]); line[k++] = '/';
+    k = api(line, k, (int)t[0][1]);
+    k = ap(line, k, "), frames identical to the all-blitter bench mode: ");
+    k = ap(line, k, s == bb_sum_blit ? "yes" : "NO");
+    k = ap(line, k, ok ? ": PASS" : ": FAIL");
+    outl(line, k);
 }
 
 static void blit_bench(void)
@@ -473,7 +569,7 @@ static void blit_bench(void)
     if (bb_open(2, 272, 136, 0)) { bb_micro("272x136x2"); bb_frames("272x136x2"); }
     else puts_out("blit 272x136x2: out of memory\n");
     bb_close();
-    if (bb_open(4, 256, 160, 1)) { bb_micro("256x160x4"); bb_frames("256x160x4"); }
+    if (bb_open(4, 256, 160, 1)) { bb_micro("256x160x4"); bb_frames("256x160x4"); bb_live("256x160x4"); }
     else puts_out("blit 256x160x4: out of memory\n");
     bb_close();
 }
@@ -494,6 +590,7 @@ static char titlebuf[64];
  * reach the cube, so planes 0-1 already showed the new frame while planes 2-3 still showed the
  * old one (`rubik FLICKER` measures it). `rubik FULL1` keeps that 1.0 path for comparison. */
 static int single_buf;                 /* FULL1 / FLICKER: the 1.0 single-buffered copy */
+static int noblit;                     /* NOBLIT: full screen with the CPU filler only (test) */
 static int dbuf_ok;                    /* full screen: double-buffered */
 static struct BitMap scrbm2;           /* our second screen bitmap */
 static struct BitMap *sbm[2];          /* [0] Intuition's, [1] scrbm2 */
@@ -602,6 +699,7 @@ static int nearest_pens(struct ViewPort *vp, int ncol, UWORD want, UBYTE *pa, UB
 static void close_display(void)
 {
     int i;
+    render_blitter_exit();
     if (dbuf_ok && scr && scr->ViewPort.RasInfo->BitMap != sbm[0]) {
         scr->ViewPort.RasInfo->BitMap = sbm[0];          /* Intuition's bitmap back on show */
         MakeScreen(scr);
@@ -698,6 +796,8 @@ static int open_display(void)
     }
     cfg.penB[13] = cfg.penA[13];                  /* background is a solid pen (blitter clear) */
     render_prepare(&cfg);
+    if (fullscreen && !noblit)                    /* 4 planes: the blitter fills ~30 % faster */
+        render_blitter_init(&cfg);
     return 1;
 }
 
@@ -1014,6 +1114,8 @@ int main(int argc, char **argv)
 {
     int rc = 20;
     out = Output();
+    if (argc > 2 && (argv[2][0] & ~0x20) == 'N' && (argv[2][1] & ~0x20) == 'O')
+        noblit = 1;                                          /* FULL / FLICKER NOBLIT */
     if (argc > 1) {
         const char *a = argv[1];
         if ((a[0] & ~0x20) == 'R' && (a[1] & ~0x20) == 'E' && (a[2] & ~0x20) == 'P')

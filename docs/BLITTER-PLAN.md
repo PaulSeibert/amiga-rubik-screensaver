@@ -1,4 +1,4 @@
-# Blitter fill: plan (not started)
+# Blitter fill: plan (synchronous version DONE 2026-11-16, see DEVELOPMENT.md; QBlit stretch not started)
 
 **Start:** after Paul's weekly usage reset, 2026-11-16 at 4 pm PT. Paul asked to hold the work until then.
 
