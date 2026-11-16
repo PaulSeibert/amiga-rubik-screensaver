@@ -121,8 +121,13 @@ int fill_setup(UBYTE **planes __asm("a0"), const short *rcp __asm("a1"), long bp
                long w __asm("d1"), long h __asm("d2"), long depth __asm("d3"));
 int fill_quad_asm(const short *x __asm("a0"), const short *y __asm("a1"),
                   const UWORD *pw __asm("a2"));
+void fill_planes(UBYTE **planes __asm("a0"));
+int blit_quad(const short *x __asm("a0"), const short *y __asm("a1"), const UWORD *pw __asm("a2"),
+              BlitCfg *bc __asm("a3"));
 #endif
 static int fill_asm_ok;
+BlitCfg *render_blit;
+int blit_minrows = 9999;
 
 void render_prepare(RCfg *cf)
 {
@@ -147,6 +152,17 @@ void render_prepare(RCfg *cf)
 #ifdef FILL_ASM
     if (cf->h <= MAXH)
         fill_asm_ok = fill_setup(pl, recip, cf->bm->BytesPerRow, cf->w, cf->h, depthc);
+#endif
+}
+
+void render_target(RCfg *cf)
+{
+    int p;
+    for (p = 0; p < 4 && p < depthc; p++)
+        pl[p] = cf->bm->Planes[p];
+#ifdef FILL_ASM
+    if (fill_asm_ok)
+        fill_planes(pl);
 #endif
 }
 
@@ -229,12 +245,45 @@ static void fill_quad_c(RCfg *cf, const short *x, const short *y, int t)
     }
 }
 
+#ifdef FILL_ASM
+/* Bench only: render_dbg 8 sends every quad to the blitter filler, 16 only the black body
+ * quads and quads at least blit_minrows tall, 32 only the others (stickers: the CPU keeps the
+ * big quads, where the blitter's four passes per plane lose). The blitter works behind the
+ * CPU's back, so before the CPU fills anything itself it waits for the blits queued so far
+ * (painter order). */
+extern int render_dbg;
+static int blit_pending, blit_owned;
+static void blit_sync(void)
+{
+    if (blit_pending) { WaitBlit(); blit_pending = 0; }
+}
+static int blit_try(RCfg *cf, const short *x, const short *y, int t)
+{
+    if (!render_blit || !(render_dbg & 56) || !blit_owned)
+        return 0;
+    if (render_dbg & 48) {
+        int i, y0 = y[0], y1 = y[0], big;
+        for (i = 1; i < 4; i++) { if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]; }
+        big = t == 12 || y1 - y0 + 1 >= blit_minrows;
+        if ((render_dbg & 16) ? !big : big)    /* 16: big ones by blitter; 32: small ones */
+            return 0;
+    }
+    if (blit_quad(x, y, cf->pw[t][0], render_blit))
+        return 0;                            /* clipped or one row: the CPU does it */
+    blit_pending = 1;
+    return 1;
+}
+#endif
+
 static void fill_quad(RCfg *cf, const short *x, const short *y, int t)
 {
     extern int render_dbg;
     if (render_dbg & 1)
         return;
 #ifdef FILL_ASM
+    if (blit_try(cf, x, y, t))
+        return;
+    blit_sync();
     if (fill_asm_ok && !(render_dbg & 4) && !fill_quad_asm(x, y, cf->pw[t][0]))
         return;
 #endif
@@ -264,6 +313,24 @@ static void clear_wait(void)
 {
     if (!(render_dbg & 2))
         WaitBlit();
+#ifdef FILL_ASM
+    if (render_blit && (render_dbg & 56) && !blit_owned) {   /* bench: own blits from here on */
+        OwnBlitter();
+        WaitBlit();
+        blit_owned = 1;
+    }
+#endif
+}
+
+static void frame_end(void)
+{
+#ifdef FILL_ASM
+    if (blit_owned) {
+        WaitBlit();
+        DisownBlitter();
+        blit_owned = blit_pending = 0;
+    }
+#endif
 }
 
 static inline short div_q(long n, short d)      /* 32/16 -> 16: one divs.w, not __divsi3 */
@@ -346,6 +413,7 @@ void render_frame(RCfg *cf, const Cube *cu, int rx, int ry, int rz,
     if (tw_axis < 0) {
         derive(&mxa, 0);
         render_static(cf, cu, wx, wy, wz);
+        frame_end();
         return;
     }
     derive(&mxa, 1);
@@ -422,4 +490,5 @@ void render_frame(RCfg *cf, const Cube *cu, int rx, int ry, int rz,
     clear_wait();
     for (n = 0; n < nf; n++)
         fill_quad(cf, fx[order[n]], fy[order[n]], ftgt[order[n]]);
+    frame_end();
 }

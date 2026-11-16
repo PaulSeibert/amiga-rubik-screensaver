@@ -112,6 +112,7 @@ VARSIZE equ     256
 
         xdef    _fill_setup
         xdef    _fill_quad_asm
+        xdef    _fill_planes
 
 ; ---------------------------------------------------------------- span writers
 ; In: d4 = 8*L, d5 = 8*R (0 <= L <= R <= w-1), a0 = row of the (first) plane, d2 (d3) =
@@ -1148,6 +1149,19 @@ CHAININIT macro                         ; \1 = addq / subq, \2 = SA / SB, \3 = V
         move.l  V_LROW(a6),a1
         jsr     (a1)                    ; rows down to the bottom
         bra     .fgrp
+
+; ---------------------------------------------------------------- fill_planes
+; void fill_planes(UBYTE **planes a0): new plane pointers, everything else as at fill_setup
+; (the double-buffered full screen draws into each screen bitmap in turn).
+_fill_planes:
+        move.l  a6,-(sp)
+        lea     xtab,a6
+        move.l  (a0)+,V_PLANES(a6)
+        move.l  (a0)+,V_PLANES+4(a6)
+        move.l  (a0)+,V_PLANES+8(a6)
+        move.l  (a0),V_PLANES+12(a6)
+        move.l  (sp)+,a6
+        rts
 
 ; ---------------------------------------------------------------- fill_setup
 _fill_setup:

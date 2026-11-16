@@ -15,7 +15,9 @@ A self-scrambling Rubik's Cube screensaver for the Commodore Amiga, in C. A port
 - Kickstart 1.3+, 68000, 512K chip, no FPU. V33 APIs only (`-mcrt=nix13`).
 - Default: a window on Workbench (uses the Workbench palette: colours are dithered to the
   nearest pen pairs, so a 4-colour 1.3 Workbench gets a 4-pen approximation).
-- `F`: 320x200x4 custom screen, true 14-colour palette with lit/shaded variants.
+- `F`: 320x200x4 custom screen, true 14-colour palette with lit/shaded variants. Double-buffered:
+  the cube is drawn into the hidden one of two screen bitmaps, which is shown from a vertical
+  blank on, so the beam never shows a half-drawn or half-copied frame (no flicker).
 - `rubik FULL` starts full screen. `rubik REPORT` prints the cube state after 2000 scripted twists
   (diffed against rubik.py by tests/run_model_test.sh). `rubik BENCH` times the renderer headlessly.
 
@@ -28,3 +30,6 @@ A self-scrambling Rubik's Cube screensaver for the Commodore Amiga, in C. A port
 - `tests/run_model_test.sh`: C model vs the real `rubik.py` model, 2000 twists, host.
 - `rubik REPORT` on WinUAE (KS1.3 + KS3.1) diffed with the same reference.
 - `rubik BENCH` ticks per 20 frames, recorded in docs/DEVELOPMENT.md.
+- `rubik FLICKER` (full screen, raster lines logged per frame): the double-buffered swap must never
+  run into the top of the next frame; the 1.0 single-buffered copy is measured alongside as the
+  failing reference (its copy is still running when the beam reaches the cube in ~75% of frames).
