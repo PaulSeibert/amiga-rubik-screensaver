@@ -19,3 +19,10 @@ and `rubik-full.adf`, and copies them to `J:\amiga\share` (the emulator's `Work:
 `rubik` window · `rubik FULL` full screen · `rubik REPORT` self-test dump · `rubik BENCH` renderer timing
 
 See `docs/SPEC.md` and `docs/DEVELOPMENT.md`. No Kickstart ROMs or Commodore files are included.
+
+## Credits and licence
+Rubik is a port of `rubik.py`, itself a reimplementation of the xscreensaver "rubik" hack by Marcelo F. Vianna, which is
+distributed under the permissive xscreensaver licence (see the xscreensaver sources for the original notice). The Amiga port
+is (c) 2026 Desert Palms Software, written by Paul Seibert, and is freeware: see `LICENSE`. "Rubik's Cube" is a trademark of its
+owner; this program is not affiliated with or endorsed by them. Release: `./release.sh` builds `dist/Rubik.lha`; the Aminet
+upload is named `rubiksaver.lha` because `game/think/Rubik` is already taken.

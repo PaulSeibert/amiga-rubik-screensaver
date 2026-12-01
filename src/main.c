@@ -929,7 +929,7 @@ static void set_title(int fps)
     const char *p = "Rubik ";
     while (*p) titlebuf[k++] = *p++;
     k += fmt_int(titlebuf + k, fps);
-    p = " fps  F=full screen";
+    p = fullscreen ? " fps  F=window" : " fps  F=full screen";
     while (*p) titlebuf[k++] = *p++;
     titlebuf[k] = 0;
     if (fullscreen) { SetWindowTitles(win, (UBYTE *)-1, (UBYTE *)titlebuf); bar_dirty = 1; }

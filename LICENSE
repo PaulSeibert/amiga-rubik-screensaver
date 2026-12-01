@@ -1,0 +1,42 @@
+Rubik - an Amiga Rubik's Cube screensaver
+Copyright (c) 2026 Desert Palms Software. Written by Paul Seibert.
+All rights reserved, except as granted below.
+
+Rubik is freeware.
+
+1. You may use Rubik free of charge, for any purpose.
+
+2. You may copy and distribute the Rubik release archive (Rubik.lha) and the
+   Rubik disk image, provided they are passed on complete and unchanged and no
+   money is charged for them beyond a reasonable fee for the media or for
+   download services. Rubik may be included on Aminet, on magazine cover disks
+   and on CD-ROM, DVD and online collections of Amiga software.
+
+3. The source code in this repository is published so that others can study it,
+   learn from it and build Rubik themselves. You may build it for your own use.
+   Please contact Desert Palms Software before distributing modified versions.
+
+4. The Desert Palms Software name and logo are the property of Desert Palms
+   Software and may not be used to promote other products without permission.
+
+Third-party origin
+------------------
+Rubik is a port of rubik.py, a reimplementation of the xscreensaver "rubik"
+hack by Marcelo F. Vianna. The original is distributed under the permissive
+xscreensaver licence (permission to use, copy, modify, distribute and sell the
+software and its documentation for any purpose without fee, provided the
+original copyright notice and the permission notice appear in all copies and in
+supporting documentation; provided "as is", with no warranty and no
+representations about suitability). The original notice is in the xscreensaver
+sources (https://www.jwz.org/xscreensaver/). Nothing in this file restricts the
+rights that licence gives to the original hack. The grants above cover only the
+Amiga port written by Desert Palms Software.
+
+"Rubik's Cube" is a trademark of its owner; this program is not affiliated with
+or endorsed by them.
+
+Rubik is provided "as is", without warranty of any kind, express or implied,
+including but not limited to the warranties of merchantability, fitness for a
+particular purpose and noninfringement. In no event shall the author or
+Desert Palms Software be liable for any claim, damages or other liability
+arising from the use of Rubik.

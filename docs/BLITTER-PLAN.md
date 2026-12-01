@@ -1,4 +1,4 @@
-# Blitter fill: plan (synchronous version DONE 2026-11-16, see DEVELOPMENT.md; QBlit stretch not started)
+# Blitter fill: plan (synchronous version DONE 2026-11-16, see DEVELOPMENT.md; QBlit stretch NOT done: planned for 1.1)
 
 **Start:** after Paul's weekly usage reset, 2026-11-16 at 4 pm PT. Paul asked to hold the work until then.
 
@@ -28,5 +28,5 @@ Pipelining without a queue gained only 1-3%.
 - Routing by CPU/machine type at runtime.
 
 ## Also open (small)
-- Full-screen title still says "F=full screen"; KS2.0 untested; no ChangeScreenBuffer path or triple buffering yet.
+- (Fixed in 1.0: the full-screen title now says "F=window".) KS2.0 untested; no ChangeScreenBuffer path or triple buffering yet.
 - Real-hardware "Prove It" run of `rubik FULL` vs `rubik FULL1` (old copy path) to confirm the flicker is gone.
