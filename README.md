@@ -26,3 +26,14 @@ distributed under the permissive xscreensaver licence (see the xscreensaver sour
 is (c) 2026 Desert Palms Software, written by Paul Seibert, and is freeware: see `LICENSE`. "Rubik's Cube" is a trademark of its
 owner; this program is not affiliated with or endorsed by them. Release: `./release.sh` builds `dist/Rubik.lha`; the Aminet
 upload is named `rubiksaver.lha` because `game/think/Rubik` is already taken.
+
+Rubiksaver is the sibling of [Saddle](https://github.com/PaulSeibert/amiga-saddle), another 3D wireframe and polygon demonstration. Atlantissaver, a second screensaver, is coming soon.
+
+### More from Desert Palms Software
+
+- [Oasis](https://github.com/PaulSeibert/amiga-oasis) - two-pane file manager (Aminet `util/dir/oasisfm`)
+- [SysMon](https://github.com/PaulSeibert/amiga-sysmon) - live system monitor (Aminet `util/moni/sysmon-dps`)
+- [Dowser](https://github.com/PaulSeibert/amiga-dowser) - disk inspector and rescue tool (Aminet `disk/salv/dowser`)
+- [Saddle](https://github.com/PaulSeibert/amiga-saddle) - rotating wireframe saddle demo (Aminet `demo/misc/saddle`)
+
+Everything above is freeware for the classic Amiga, Kickstart 1.3 and up.
